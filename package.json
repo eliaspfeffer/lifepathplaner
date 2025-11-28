@@ -1,0 +1,21 @@
+{
+  "name": "lifepathplaner",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eliaspfeffer/lifepathplaner.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/eliaspfeffer/lifepathplaner/issues"
+  },
+  "homepage": "https://github.com/eliaspfeffer/lifepathplaner#readme"
+}

@@ -1,0 +1,286 @@
+---
+alwaysApply: true
+---
+.cursorrules for "Lifespan Planner" – Life Path / Branching Timeline Tool
+------------------------------------------------------------------------------------
+Base idea (for context only, do not echo verbatim in every file):
+A tool to plan life paths / lifespans of family members and visualize alternative
+branches caused by lifestyle changes (e.g. "keto diet", "quit smoking").
+Horizontal bars per person, current position in life, future milestones (good/bad),
+and branches where a change is applied vs. staying on the current path.
+
+------------------------------------------------------------------------------------
+## TECH STACK & GENERAL RULES
+------------------------------------------------------------------------------------
+- Use: Next.js (App Router), React, TypeScript, Tailwind CSS.
+- Prefer server components for layout & data loading, client components for
+  interactive timeline editors and state-heavy UI.
+- Use functional React components with hooks only; no class components.
+- Use strict TypeScript (`"strict": true`) and exhaustive typing for core models.
+- Use Tailwind utility classes for styling. No inline styles, no CSS-in-JS.
+- Keep components small, focused, and composable.
+- Favor simple local state (useState/useReducer) for UI and a small store (e.g.
+  context + reducer) for cross-component data (people, branches, milestones).
+- Do not add heavy external libraries unless absolutely necessary. Prefer simple,
+  custom components for timelines and branching paths.
+
+------------------------------------------------------------------------------------
+## PROJECT STRUCTURE
+------------------------------------------------------------------------------------
+Use a clean, opinionated structure:
+
+/app
+  /layout.tsx       -> Root layout
+  /page.tsx         -> Main "Lifespan Planner" screen
+  /api/*            -> API routes for saving/loading plans (optional)
+/components
+  /timeline
+    PersonTimeline.tsx
+    BranchTimeline.tsx
+    TimelineAxis.tsx
+    TimelineMilestoneMarker.tsx
+  /forms
+    PersonForm.tsx
+    ChangeForm.tsx
+    MilestoneForm.tsx
+  /common
+    Card.tsx
+    Button.tsx
+    Modal.tsx
+    Tabs.tsx
+/lib
+  models.ts         -> TypeScript domain types
+  lifeLogic.ts      -> Functions for calculating timelines, branches, risk events
+  storage.ts        -> Persistence (localStorage or simple API wrapper)
+/styles
+  globals.css
+
+When generating code, follow this structure and create/extend files instead of
+scattering logic across random locations.
+
+------------------------------------------------------------------------------------
+DOMAIN MODEL – TYPES & CONCEPTS
+------------------------------------------------------------------------------------
+Implement a clear domain model in /lib/models.ts. Use types like:
+
+type PersonId = string;
+type BranchId = string;
+type MilestoneId = string;
+
+export type RiskType = 'stroke' | 'heart_attack' | 'cancer' | 'general_decline' | 'generic';
+
+export interface Person {
+  id: PersonId;
+  name: string;
+  sex?: 'male' | 'female' | 'other';
+  birthYear: number;
+  expectedDeathYearBase: number; Baseline life expectancy
+  notes?: string;
+}
+
+export interface Change {
+  id: string;
+  label: string;           e.g. "Keto diet", "Quit smoking"
+  description?: string;
+  appliedAtAge: number;    Age when this change is applied
+}
+
+export interface Milestone {
+  id: MilestoneId;
+  personId: PersonId;
+  branchId: BranchId;
+  age: number;
+  label: string;           e.g. "Stroke", "Rehabilitation", "Playing with grandkids"
+  type: 'positive' | 'negative' | 'neutral';
+  riskType?: RiskType;
+  notes?: string;
+}
+
+export interface Branch {
+  id: BranchId;
+  personId: PersonId;
+  parentBranchId?: BranchId;     undefined for base branch
+  label: string;                 e.g. "Baseline", "Keto diet from 60"
+  description?: string;
+  change?: Change;               The change that created this branch
+  fromAge: number;               Age where branch splits off
+  expectedDeathYear: number;     Branch-specific life expectancy
+}
+
+export interface LifePlan {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  people: Person[];
+  branches: Branch[];
+  milestones: Milestone[];
+}
+
+Cursor should:
+- Reuse and extend these types instead of inventing new overlapping ones.
+- Keep "branch" as the central concept for alternative futures.
+- Ensure that every milestone belongs to exactly one person and one branch.
+
+------------------------------------------------------------------------------------
+CORE UX REQUIREMENTS
+------------------------------------------------------------------------------------
+The main UI is a horizontal, age-based timeline per person with branches:
+
+1. Each person is a row of timelines, starting at age 0 (or birth year) and
+   extending to (at least) the expected death year.
+2. The current age is visually highlighted on each timeline (vertical marker).
+3. The base path is a horizontal bar; branches appear as bifurcations from that bar
+   at the age where a "change" is applied.
+4. Milestones (good or bad) are shown as markers on the relevant branch with labels.
+5. Users can:
+   - Add/edit/remove people.
+   - Add "changes" at a specific age, which create a new branch.
+   - Add milestones to any branch at any age.
+   - Switch between "high-level view" (compressed) and "detailed view" (zoomed).
+
+Cursor should:
+- Create a main page that shows:
+  - Left sidebar: list of people, add-person button, person details panel.
+  - Main panel: scrollable horizontal timeline area with all persons stacked.
+  - Right sidebar (or modal): forms for adding changes and milestones.
+- Provide an initial seed dataset (e.g. demo family) for quick visual testing.
+
+------------------------------------------------------------------------------------
+## TIMELINE & BRANCH RENDERING RULES
+------------------------------------------------------------------------------------
+In /components/timeline:
+
+- PersonTimeline.tsx:
+  - Props: { person, lifePlan, branches, milestones, currentYear }
+  - Renders base branch at the top, and derived branches below or above it.
+  - Uses a consistent scale: 1 year = fixed px width (e.g. 10–20px).
+  - Draws a vertical line for "current age".
+  - Delegates actual drawing of branches to BranchTimeline.
+
+- BranchTimeline.tsx:
+  - Props: { branch, person, milestones, scale, isBaseBranch }
+  - Renders a bar from birthYear to expectedDeathYear for this branch.
+  - At branch.fromAge, visually connect it to its parent branch (if any).
+  - Places milestone markers via TimelineMilestoneMarker.
+
+- TimelineAxis.tsx:
+  - Global age axis with labels (e.g. 0, 10, 20, ... 100).
+  - Shared scale with PersonTimeline.
+
+- TimelineMilestoneMarker.tsx:
+  - Small marker with color by type:
+    * positive: e.g. green-ish
+    * negative: e.g. red-ish
+    * neutral: e.g. gray-ish
+  - On hover/click: show tooltip or popover with milestone details.
+
+Visual style:
+- Use Tailwind for all layout & styling.
+- Use soft neutral backgrounds, clear contrast, no heavy decoration.
+- Focus on readability: labels must not overlap too aggressively; if needed,
+  collapse labels and show details on hover.
+
+------------------------------------------------------------------------------------
+BRANCH & CHANGE LOGIC
+------------------------------------------------------------------------------------
+Put deterministic logic for branches into /lib/lifeLogic.ts.
+
+- Provide helper functions such as:
+
+  export function getAge(currentYear: number, birthYear: number): number;
+  export function getCurrentAge(person: Person, now: Date): number;
+  export function createBranchFromChange(
+    baseBranch: Branch,
+    change: Change,
+    params: { lifeExpectancyDeltaYears?: number }
+  ): Branch;
+
+  export function estimateLifeExpectancyWithChange(
+    person: Person,
+    baseBranch: Branch,
+    change: Change
+  ): number;
+
+- Keep the logic simple and transparent. Do NOT embed real medical advice.
+  Instead, make it a simple rule-based simulation, e.g.:
+  - Positive lifestyle change -> +X years
+  - Negative lifestyle event (stroke) -> -Y years / big milestone added.
+
+- Ensure branch creation:
+  - Copies relevant data from baseBranch.
+  - Sets fromAge to change.appliedAtAge.
+  - Adjusts expectedDeathYear accordingly.
+  - Associates the "change" with the new branch.
+
+- For the user’s example (dad, stroke vs. keto path), the planner should:
+
+  - Base branch: high stroke risk, milestone "Stroke" at some age, then
+    "Hospitalization", "Rehabilitation", "Loss of mobility" etc.
+  - Alternative branch: apply "Keto diet" at given age, remove or push out
+    stroke-related milestones, add positive milestones like "Playing with grandkids".
+
+------------------------------------------------------------------------------------
+## INTERACTION RULES
+------------------------------------------------------------------------------------
+- When asked to "generate the app" with the provided long prompt, Cursor should:
+  1. Ensure the project structure above exists or is created.
+  2. Scaffold the main page in /app/page.tsx with:
+     - Layout skeleton (sidebars + main timeline).
+     - Demo data for at least 2–3 people and 2–3 branches.
+  3. Implement domain models in /lib/models.ts and logic in /lib/lifeLogic.ts.
+  4. Implement reusable timeline components in /components/timeline/*.
+  5. Implement simple forms for adding people, changes, and milestones.
+  6. Wire everything together so changes in forms are reflected in the timelines.
+
+- For persistence:
+  - Start with in-memory state and localStorage persistence via /lib/storage.ts.
+  - Implement simple helper functions:
+    * saveLifePlan(plan: LifePlan): void
+    * loadLifePlan(): LifePlan | null
+  - Make it easy to later swap to API-backed storage, but do not over-engineer.
+
+- Validation & UX:
+  - Prevent adding milestones outside of [0, max age] for the person/branch.
+  - When a change is added at age A, ensure branch.fromAge = A and visually
+    show split at that point.
+  - Provide basic error messages close to form fields (no alerts).
+
+------------------------------------------------------------------------------------
+## QUALITY & STYLE RULES
+------------------------------------------------------------------------------------
+- Always use TypeScript types from /lib/models.ts in components and logic.
+- Prefer props interfaces (e.g. `interface Props { ... }`) over inline types.
+- Keep files under ~200 lines where possible by splitting components.
+- Use descriptive names: e.g. `PersonTimeline`, `BranchTimeline`, `ChangeForm`,
+  not vague ones like `Chart`, `Widget`, `Thing`.
+- Use React hooks consistently:
+  - `useState` for local component state.
+  - `useEffect` for side effects (loading/saving).
+  - `useMemo` / `useCallback` only if needed for performance or referential stability.
+- Document non-trivial logic in comments, especially in /lib/lifeLogic.ts.
+- Keep all text content (labels, headings) configurable or easy to internationalize later.
+
+------------------------------------------------------------------------------------
+## WHAT NOT TO DO
+------------------------------------------------------------------------------------
+- Do NOT use real medical models or claim health outcomes. This is a planning /
+  visualization tool, not a medical device.
+- Do NOT add complex dependencies (e.g. heavy chart libs) unless explicitly asked.
+- Do NOT hardcode data all over the app; centralize in a seed module or load via
+  storage.
+- Do NOT mix styling approaches; stick to Tailwind only.
+- Do NOT invent overlapping models; extend the existing core types instead.
+
+------------------------------------------------------------------------------------
+## DEFAULT BEHAVIOR WHEN THE USER PASTES THEIR PROMPT
+------------------------------------------------------------------------------------
+When the user uses the long prompt about planning lifespans and alternative roots:
+- Interpret it as: "Generate/extend this Lifespan Planner app according to the
+  domain model, structure, and UI rules defined in this .cursorrules file."
+- Before writing code, briefly outline:
+  - Which files you will create or update.
+  - How the UI will show people, branches, and milestones.
+
+Then, generate the code in small, focused steps, updating exactly the described
+files without touching unrelated parts of the repo.
