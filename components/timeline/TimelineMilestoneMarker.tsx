@@ -3,6 +3,7 @@ import type { Milestone } from '@lib/models';
 interface TimelineMilestoneMarkerProps {
   milestone: Milestone;
   scale: number;
+  originAge?: number;
 }
 
 const TYPE_STYLES: Record<Milestone['type'], string> = {
@@ -14,8 +15,10 @@ const TYPE_STYLES: Record<Milestone['type'], string> = {
 export const TimelineMilestoneMarker = ({
   milestone,
   scale,
+  originAge = 0,
 }: TimelineMilestoneMarkerProps) => {
-  const left = milestone.age * scale;
+  const relativeAge = milestone.age - originAge;
+  const left = Math.max(relativeAge, 0) * scale;
   const colorClasses = TYPE_STYLES[milestone.type];
 
   return (

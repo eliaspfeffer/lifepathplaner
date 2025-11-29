@@ -20,7 +20,13 @@ import {
   getAge,
 } from '@lib/lifeLogic';
 import { createSeedPlan } from '@lib/seedData';
-import { loadLifePlan, saveLifePlan } from '@lib/storage';
+import {
+  loadLifePlan,
+  saveLifePlan,
+  loadAgeOverrides,
+  saveAgeOverrides,
+  type AgeOverrideMap,
+} from '@lib/storage';
 
 interface PlannerShellProps {
   planName: string;
@@ -50,6 +56,8 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
   const [selectedMilestone, setSelectedMilestone] = useState<Milestone | null>(
     null,
   );
+  const [ageOverrides, setAgeOverrides] = useState<AgeOverrideMap>({});
+  const [ageErrors, setAgeErrors] = useState<Record<string, string | undefined>>({});
 
   useEffect(() => {
     const stored = loadLifePlan();
@@ -74,6 +82,16 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
     }
   }, [lifePlan]);
 
+  useEffect(() => {
+    startTransition(() => {
+      setAgeOverrides(loadAgeOverrides());
+    });
+  }, []);
+
+  useEffect(() => {
+    saveAgeOverrides(ageOverrides);
+  }, [ageOverrides]);
+
   const personMap = useMemo(() => {
     const map = new Map<Person['id'], Person>();
     lifePlan?.people.forEach((person) => map.set(person.id, person));
@@ -93,6 +111,56 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
       return Math.max(maxValue, branchSpan);
     }, 90);
   }, [lifePlan, personMap]);
+  const handleAgeOverrideChange = (person: Person, value: string) => {
+    if (!lifePlan) {
+      return;
+    }
+    if (value.trim() === '') {
+      setAgeOverrides((prev) => {
+        const next = { ...prev };
+        delete next[person.id];
+        return next;
+      });
+      setAgeErrors((prev) => ({ ...prev, [person.id]: undefined }));
+      return;
+    }
+
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      setAgeErrors((prev) => ({
+        ...prev,
+        [person.id]: 'Enter a valid number.',
+      }));
+      return;
+    }
+    if (parsed < 0) {
+      setAgeErrors((prev) => ({
+        ...prev,
+        [person.id]: 'Age must be zero or greater.',
+      }));
+      return;
+    }
+    if (parsed > maxAge) {
+      setAgeErrors((prev) => ({
+        ...prev,
+        [person.id]: `Age cannot exceed ${Math.floor(maxAge)}.`,
+      }));
+      return;
+    }
+
+    setAgeOverrides((prev) => ({ ...prev, [person.id]: parsed }));
+    setAgeErrors((prev) => ({ ...prev, [person.id]: undefined }));
+  };
+
+  const clearAgeOverride = (personId: string) => {
+    setAgeOverrides((prev) => {
+      const next = { ...prev };
+      delete next[personId];
+      return next;
+    });
+    setAgeErrors((prev) => ({ ...prev, [personId]: undefined }));
+  };
+
 
   const scale =
     viewMode === 'detailed' ? YEAR_PIXEL_WIDTH : Math.round(YEAR_PIXEL_WIDTH * 0.7);
@@ -187,11 +255,6 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
     }));
   };
 
-  const highlightPersonClass = (personId: string) =>
-    selectedPersonId === personId
-      ? 'bg-slate-900 text-white'
-      : 'bg-slate-100 text-slate-700 hover:bg-slate-200';
-
   if (!lifePlan) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
@@ -250,20 +313,62 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
             <Card>
               <p className="mb-3 text-sm font-semibold text-slate-700">Family</p>
               <div className="flex flex-col gap-2">
-                {lifePlan?.people.map((person) => (
-                  <button
-                    key={person.id}
-                    type="button"
-                    className={`rounded-2xl px-3 py-2 text-left text-sm font-medium transition ${highlightPersonClass(person.id)}`}
-                    onClick={() => setSelectedPersonId(person.id)}
-                  >
-                    <span>{person.name}</span>
-                    <span className="block text-xs font-normal opacity-70">
-                      {getAge(currentYear, person.birthYear)} yrs ·{' '}
-                      {person.expectedDeathYearBase - person.birthYear} yrs base
-                    </span>
-                  </button>
-                ))}
+                {lifePlan?.people.map((person) => {
+                  const derivedAge = getAge(currentYear, person.birthYear);
+                  const overrideAge = ageOverrides[person.id];
+                  const displayAge = overrideAge ?? derivedAge;
+                  const ageError = ageErrors[person.id];
+                  return (
+                    <div
+                      key={person.id}
+                      className={`rounded-2xl border bg-white p-3 transition ${
+                        selectedPersonId === person.id
+                          ? 'border-slate-900 shadow'
+                          : 'border-slate-200'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className="w-full text-left"
+                        onClick={() => setSelectedPersonId(person.id)}
+                      >
+                        <p className="text-sm font-semibold text-slate-900">
+                          {person.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {displayAge} yrs · Base{' '}
+                          {person.expectedDeathYearBase - person.birthYear} yrs
+                        </p>
+                      </button>
+                      <div className="mt-3 rounded-xl bg-slate-50 p-2">
+                        <div className="flex items-center justify-between text-[10px] font-semibold uppercase text-slate-400">
+                          <span>Current age override</span>
+                          {overrideAge !== undefined && (
+                            <button
+                              type="button"
+                              className="text-[10px] font-semibold text-slate-500 hover:text-slate-700"
+                              onClick={() => clearAgeOverride(person.id)}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="number"
+                          className="mt-1 w-full rounded-xl border border-slate-200 px-2 py-1 text-sm text-slate-900"
+                          value={overrideAge ?? ''}
+                          placeholder={String(derivedAge)}
+                          onChange={(event) =>
+                            handleAgeOverrideChange(person, event.target.value)
+                          }
+                        />
+                        {ageError && (
+                          <p className="mt-1 text-xs text-rose-500">{ageError}</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </Card>
             <Card>
@@ -324,6 +429,7 @@ export const PlannerShell = ({ planName, currentYear }: PlannerShellProps) => {
                     currentYear={currentYear}
                     maxAge={maxAge}
                     scale={scale}
+                    currentAgeOverride={ageOverrides[person.id]}
                   />
                 ))}
               </div>
