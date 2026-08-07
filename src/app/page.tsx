@@ -1,21 +1,24 @@
 import { PlannerShell } from '@components/PlannerShell';
 
-const requireEnv = (key: string) => {
-  const value = process.env[key];
-  if (!value) {
-    throw new Error(`${key} is missing from environment configuration.`);
+const DEFAULT_PLAN_NAME = 'Life Path Planner';
+
+const getConfiguredCurrentYear = () => {
+  const currentYearValue = process.env.NEXT_PUBLIC_CURRENT_YEAR;
+  if (!currentYearValue) {
+    return new Date().getFullYear();
   }
-  return value;
-};
 
-export default function Home() {
-  const planName = requireEnv('NEXT_PUBLIC_LIFE_PLAN_NAME');
-  const currentYearValue = requireEnv('NEXT_PUBLIC_CURRENT_YEAR');
   const currentYear = Number(currentYearValue);
-
   if (Number.isNaN(currentYear)) {
     throw new Error('NEXT_PUBLIC_CURRENT_YEAR must be a valid number.');
   }
+
+  return currentYear;
+};
+
+export default function Home() {
+  const planName = process.env.NEXT_PUBLIC_LIFE_PLAN_NAME ?? DEFAULT_PLAN_NAME;
+  const currentYear = getConfiguredCurrentYear();
 
   return <PlannerShell planName={planName} currentYear={currentYear} />;
 }

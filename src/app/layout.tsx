@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from 'next/font/google';
 
 import './globals.css';
 
+const DEFAULT_PLAN_NAME = 'Life Path Planner';
+
 const geistSans = Geist({
   variable: '--font-geist-sans',
   subsets: ['latin'],
@@ -13,11 +15,7 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
-const planName = process.env.NEXT_PUBLIC_LIFE_PLAN_NAME;
-
-if (!planName) {
-  throw new Error('NEXT_PUBLIC_LIFE_PLAN_NAME is missing in environment config.');
-}
+const planName = process.env.NEXT_PUBLIC_LIFE_PLAN_NAME ?? DEFAULT_PLAN_NAME;
 
 export const metadata: Metadata = {
   title: planName,
